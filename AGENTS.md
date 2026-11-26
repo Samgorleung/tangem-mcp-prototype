@@ -33,3 +33,7 @@ Follow these constraints for all Tangem MCP tool usage and prototype code in thi
    - Always call `express__exchange_quote` before `express__exchange_intent_create`, and pass only the single side amount originally quoted (never both `fromAmount` and `toAmount`).
    - `express__exchange_quote` with `provider: "changelly"` and `rateType: "float"` currently fails MCP `outputSchema` validation (`expiredAt: null` instead of string/omitted); handle per-provider errors gracefully and use `fixed` for Changelly where supported.
    - Some providers (e.g., `changehero`) return fractional minor-unit strings for `toAmount` (e.g., `"272530.94"`). Always format/compare minor-unit strings with decimal-safe parsing rather than raw `BigInt`.
+
+8. **Keep `CHANGELOG.md` up to date**
+   - For every notable change (features, schema updates, bug fixes, or security/redaction changes), add a plain-language bullet under `## [Unreleased]` in `CHANGELOG.md` following Keep a Changelog format (`Added`, `Changed`, `Fixed`, `Removed`, `Security`, ISO dates `YYYY-MM-DD`, no raw commit dumps).
+   - Never include real `walletId` values, wallet addresses, or live `intentId` values in `CHANGELOG.md`.
