@@ -26,6 +26,7 @@ Follow these constraints for all Tangem MCP tool usage and prototype code in thi
    - Never call `transactions__send_transaction` or `express__exchange_intent_create` without explicit user confirmation of: asset, network, exact `fromAddress`, `toAddress` / `payoutAddress`, amount, provider & `rateType` (for swaps), and whether `sendNotification` should be `true` or `false` (never guess `sendNotification`).
    - These tools do **not** broadcast transactions; they prepare a `tangem://` deeplink / intent for the user to review and sign on their Tangem hardware wallet.
    - Observed live `transactions__send_transaction` response schema: `{ "intentId": "<uuid>", "deeplink": "tangem://intent?id=<uuid>&source=transaction&type=send" }`.
+   - The **Autopilot Demo** walkthrough in the web UI must always remain strictly locked to **Dry-Run Mock Mode** and never trigger live Tangem write calls (`transactions__send_transaction` or `express__exchange_intent_create`).
    - Do not auto-retry `express__exchange_intent_create` on error/timeout (each call stores a new intent snapshot).
 
 7. **Observed Tangem Express beta quirks**

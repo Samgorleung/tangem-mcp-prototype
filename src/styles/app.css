@@ -1564,3 +1564,354 @@ input:checked + .toggle-switch::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* v0.3.0 Portfolio Health Dashboard */
+.health-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.health-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.health-title-block h2 {
+  margin: 4px 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.health-score-badge {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--surface-muted);
+}
+
+.health-score-green {
+  background: var(--emerald-bg);
+  border-color: var(--emerald-border);
+}
+
+.health-score-amber {
+  background: var(--amber-bg);
+  border-color: var(--amber-border);
+}
+
+.health-score-red {
+  background: var(--red-bg);
+  border-color: var(--red-border);
+}
+
+.health-score-value {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  line-height: 1;
+}
+
+.health-score-value strong {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.health-score-value span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.health-signals-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.health-tile {
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.health-tile-green {
+  background: #f8fffb;
+  border-color: var(--emerald-border);
+}
+
+.health-tile-amber {
+  background: #fffdf5;
+  border-color: var(--amber-border);
+}
+
+.health-tile-red {
+  background: #fff8f8;
+  border-color: var(--red-border);
+}
+
+.health-tile-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.health-tile-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.health-tile-headline {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.health-tile-detail {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+/* v0.3.0 Autopilot Demo Bar */
+.autopilot-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(90deg, #eff6ff 0%, #ffffff 65%);
+  border: 1.5px solid #93c5fd;
+  box-shadow: var(--shadow-sm);
+}
+
+.autopilot-completed {
+  background: linear-gradient(90deg, #ecfdf5 0%, #ffffff 65%);
+  border-color: var(--emerald-border);
+}
+
+.autopilot-paused {
+  background: linear-gradient(90deg, #fffbeb 0%, #ffffff 65%);
+  border-color: var(--amber-border);
+}
+
+.autopilot-bar-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.autopilot-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.autopilot-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+.autopilot-copy span {
+  color: var(--ink-secondary);
+}
+
+.autopilot-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.autopilot-highlight {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.16), var(--shadow-md) !important;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.autopilot-highlight-soft {
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.35);
+}
+
+.autopilot-highlight-wrap {
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.22);
+}
+
+.row-highlight-amber {
+  background: var(--amber-bg) !important;
+}
+
+.dry-run-locked {
+  cursor: not-allowed;
+}
+
+.btn-active-outline {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* v0.3.0 Collapsible MCP Tool Trace Drawer */
+.trace-drawer {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.trace-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--surface-muted);
+}
+
+.trace-toggle-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.trace-drawer-body {
+  border-top: 1px solid var(--border);
+  padding: 10px 14px;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.trace-empty {
+  color: #94a3b8;
+  padding: 4px 0;
+}
+
+.trace-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.trace-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.trace-time {
+  color: #94a3b8;
+}
+
+.trace-tool {
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.trace-summary {
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.trace-tag {
+  margin-left: auto;
+}
+
+@media (max-width: 1080px) {
+  .health-signals-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .health-signals-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Subtle App Footer */
+.app-footer {
+  margin-top: auto;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.app-footer-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.footer-link {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.footer-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.footer-sep {
+  color: var(--border-strong);
+}
+
+.footer-note {
+  color: var(--ink-muted);
+}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -36,6 +36,8 @@ import {
   resolveCoinGeckoId,
   type CoinGeckoPriceMap,
 } from '../utils/coingecko';
+import { computePortfolioHealth } from '../utils/portfolioHealth';
+import { PortfolioHealthCard } from './PortfolioHealthCard';
 
 interface PortfolioTabProps {
   snapshot: WorkspaceSnapshot;
@@ -44,6 +46,8 @@ interface PortfolioTabProps {
   pricesError: string | null;
   prices: CoinGeckoPriceMap;
   pricesUpdatedAt: string | null;
+  pricesFromCache?: boolean;
+  autopilotHighlight?: 'none' | 'tokens' | 'health' | 'quotes';
   onTogglePrices: (enabled: boolean) => void;
   onRefreshPrices: () => void;
   onStartAction: (prefill: BuilderPrefill) => void;
@@ -72,6 +76,8 @@ export function PortfolioTab({
   pricesError,
   prices,
   pricesUpdatedAt,
+  pricesFromCache = false,
+  autopilotHighlight = 'none',
   onTogglePrices,
   onRefreshPrices,
   onStartAction,
@@ -82,6 +88,28 @@ export function PortfolioTab({
     'all'
   );
   const [quoteSort, setQuoteSort] = useState<'output' | 'duration'>('output');
+  const overviewSectionRef = useRef<HTMLElement | null>(null);
+  const quotesSectionRef = useRef<HTMLElement | null>(null);
+
+  const healthReport = useMemo(
+    () =>
+      computePortfolioHealth({
+        snapshot,
+        pricesEnabled,
+        prices,
+        pricesLoading,
+        pricesError,
+      }),
+    [snapshot, pricesEnabled, prices, pricesLoading, pricesError]
+  );
+
+  useEffect(() => {
+    if (autopilotHighlight === 'tokens' && overviewSectionRef.current) {
+      overviewSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (autopilotHighlight === 'quotes' && quotesSectionRef.current) {
+      quotesSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [autopilotHighlight]);
 
   const providerMap = useMemo(() => {
     const map = new Map<string, ExpressProviderMeta>();
@@ -300,8 +328,17 @@ export function PortfolioTab({
 
   return (
     <div className="tab-stack">
+      {/* v0.3.0 Portfolio Health Dashboard */}
+      <PortfolioHealthCard
+        report={healthReport}
+        highlighted={autopilotHighlight === 'health'}
+      />
+
       {/* Portfolio Overview Section */}
-      <section className="card">
+      <section
+        ref={overviewSectionRef}
+        className={`card ${autopilotHighlight === 'tokens' ? 'autopilot-highlight' : ''}`}
+      >
         <div className="section-header">
           <div>
             <div className="eyebrow">
@@ -393,7 +430,7 @@ export function PortfolioTab({
                 : pricesError
                   ? pricesError
                   : pricesUpdatedAt
-                    ? `CoinGecko estimate · ${pricesUpdatedAt}`
+                    ? `CoinGecko estimate · ${pricesUpdatedAt}${pricesFromCache ? ' (60s cache)' : ''}`
                     : 'External display estimate only'}
             </span>
           </div>
@@ -411,7 +448,11 @@ export function PortfolioTab({
         )}
 
         {portfolioStats.nullReadCount > 0 && (
-          <div className="alert-bar alert-amber">
+          <div
+            className={`alert-bar alert-amber ${
+              autopilotHighlight === 'health' ? 'autopilot-highlight-soft' : ''
+            }`}
+          >
             <ShieldAlert size={16} />
             <span>
               <strong>Provider read error detected:</strong> {portfolioStats.nullReadCount} entry
@@ -445,7 +486,14 @@ export function PortfolioTab({
             </thead>
             <tbody>
               {assetRows.map((row) => (
-                <tr key={row.rowKey}>
+                <tr
+                  key={row.rowKey}
+                  className={
+                    autopilotHighlight === 'health' && row.balanceStatus === 'null-error'
+                      ? 'row-highlight-amber'
+                      : ''
+                  }
+                >
                   <td>
                     <div className="asset-cell">
                       <div className="asset-symbol-badge">{row.token.symbol}</div>
@@ -627,7 +675,10 @@ export function PortfolioTab({
       </section>
 
       {/* Swap Route & Quote Comparison Section */}
-      <section className="card">
+      <section
+        ref={quotesSectionRef}
+        className={`card ${autopilotHighlight === 'quotes' ? 'autopilot-highlight' : ''}`}
+      >
         <div className="section-header">
           <div>
             <div className="eyebrow">

@@ -15,11 +15,13 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  AutopilotCommand,
   BuilderPrefill,
   ExchangeIntentCreatePayload,
   ExpressRateType,
   PreparedIntentResult,
   SendTransactionRequestPayload,
+  ToolTraceEntry,
   WalletToken,
   WorkspaceSnapshot,
 } from '../types/tangem';
@@ -45,6 +47,11 @@ interface SafeBuilderTabProps {
   snapshot: WorkspaceSnapshot;
   prefill: BuilderPrefill | null;
   onConsumePrefill: () => void;
+  dryRunLocked?: boolean;
+  autopilotCommand?: AutopilotCommand | null;
+  autopilotActiveRunId?: number;
+  onAutopilotStepSettled?: (runId: number, step: 4 | 5 | 6) => void;
+  onLogTrace?: (entry: Omit<ToolTraceEntry, 'id' | 'timestampIso'>) => void;
 }
 
 interface ValidationItem {
@@ -75,6 +82,11 @@ export function SafeBuilderTab({
   snapshot,
   prefill,
   onConsumePrefill,
+  dryRunLocked = false,
+  autopilotCommand = null,
+  autopilotActiveRunId = 0,
+  onAutopilotStepSettled,
+  onLogTrace,
 }: SafeBuilderTabProps) {
   const tokens = snapshot.tokensResponse.tokens;
 
@@ -136,6 +148,21 @@ export function SafeBuilderTab({
   const [riskAuditLog, setRiskAuditLog] = useState<GoPlusScanResult[]>([]);
   const [overrideRiskWarning, setOverrideRiskWarning] = useState(false);
   const riskAbortRef = useRef<AbortController | null>(null);
+  const skipNextResetRef = useRef(false);
+  const lastAutopilotCmdKeyRef = useRef<string | null>(null);
+  const activeRunIdRef = useRef(autopilotActiveRunId);
+  const riskGateRef = useRef<HTMLDivElement | null>(null);
+  const qrResultRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    activeRunIdRef.current = autopilotActiveRunId;
+  }, [autopilotActiveRunId]);
+
+  useEffect(() => {
+    if (dryRunLocked && !dryRunMock) {
+      setDryRunMock(true);
+    }
+  }, [dryRunLocked, dryRunMock]);
 
   // Output result
   const [preparedResult, setPreparedResult] = useState<PreparedIntentResult | null>(null);
@@ -196,6 +223,10 @@ export function SafeBuilderTab({
 
   // Reset confirmations whenever core inputs change
   useEffect(() => {
+    if (skipNextResetRef.current) {
+      skipNextResetRef.current = false;
+      return;
+    }
     setConfirmAddresses(false);
     setConfirmHardwareSign(false);
     setConfirmNoAutoRetry(false);
@@ -222,6 +253,7 @@ export function SafeBuilderTab({
   useEffect(() => {
     return () => {
       riskAbortRef.current?.abort();
+      lastAutopilotCmdKeyRef.current = null;
     };
   }, []);
 
@@ -548,13 +580,16 @@ export function SafeBuilderTab({
   const isRiskRed = currentRiskResult?.riskLevel === 'red';
   const isRiskBlocked = Boolean(isRiskRed && !(dryRunMock && overrideRiskWarning));
 
-  const executeGoPlusScan = async (target: {
-    networkId: string;
-    address: string;
-    contractAddress?: string;
-    allowDryRunFallback: boolean;
-  }) => {
-    if (!target.networkId || !target.address) return;
+  const executeGoPlusScan = async (
+    target: {
+      networkId: string;
+      address: string;
+      contractAddress?: string;
+      allowDryRunFallback: boolean;
+    },
+    source: 'manual' | 'autopilot' = 'manual'
+  ): Promise<GoPlusScanResult | null> => {
+    if (!target.networkId || !target.address) return null;
     riskAbortRef.current?.abort();
     const controller = new AbortController();
     riskAbortRef.current = controller;
@@ -571,14 +606,192 @@ export function SafeBuilderTab({
       });
       setLatestRiskScan(result);
       setRiskAuditLog((prev) => [result, ...prev].slice(0, 12));
+
+      onLogTrace?.({
+        server: 'goplus',
+        toolName: result.contractAddress
+          ? 'goplus:address_security + token_security'
+          : 'goplus:address_security',
+        status:
+          result.riskLevel === 'red'
+            ? 'blocked'
+            : result.riskLevel === 'green'
+              ? 'clear'
+              : 'caution',
+        summary:
+          result.riskLevel === 'red'
+            ? `BLOCKED ${truncateAddress(result.address, 6, 4)} on ${result.networkId} (${result.triggeredFlags
+                .map((f) => f.key)
+                .join(', ')})${result.isMockFallback ? ' [fallback]' : ''}`
+            : result.riskLevel === 'green'
+              ? `CLEAR ${truncateAddress(result.address, 6, 4)} on ${result.networkId}${
+                  result.fromCache ? ' (cached)' : ''
+                }`
+              : `${result.status.toUpperCase()} on ${result.networkId} (${truncateAddress(
+                  result.address,
+                  6,
+                  4
+                )})`,
+        source,
+      });
+
+      return result;
     } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (err instanceof DOMException && err.name === 'AbortError') return null;
+      return null;
     } finally {
       if (riskAbortRef.current === controller) {
         setRiskLoading(false);
       }
     }
   };
+
+  // Declarative Autopilot execution for Steps 4, 5, and 6 (strictly locked to Dry-Run Mock Mode)
+  useEffect(() => {
+    if (!autopilotCommand) {
+      lastAutopilotCmdKeyRef.current = null;
+      return;
+    }
+    const cmdKey = `${autopilotCommand.runId}:${autopilotCommand.step}`;
+    if (lastAutopilotCmdKeyRef.current === cmdKey) return;
+    lastAutopilotCmdKeyRef.current = cmdKey;
+
+    const { runId, step } = autopilotCommand;
+    const ethToken =
+      tokens.find(
+        (t) =>
+          t.networkId === 'ethereum' &&
+          !t.contractAddress &&
+          t.addresses.length > 0 &&
+          Boolean(t.tokenId)
+      ) ??
+      tokens.find(
+        (t) =>
+          Boolean(resolveGoPlusChainId(t.networkId)) &&
+          t.addresses.length > 0 &&
+          Boolean(t.tokenId)
+      );
+
+    if (!ethToken) {
+      onAutopilotStepSettled?.(runId, step);
+      return;
+    }
+
+    const ethKey = getTokenKey(ethToken.networkId, ethToken.contractAddress);
+    const ethFromAddr = ethToken.addresses[0] ?? '';
+    const cleanAddr = DEMO_RECIPIENT_BY_NETWORK.ethereum;
+
+    setDryRunMock(true);
+    setOperationMode('send');
+    setFromTokenKey(ethKey);
+    setFromAddress(ethFromAddr);
+    setAmountHuman('0.01');
+
+    if (step === 4) {
+      setToAddress(SAMPLE_RISKY_EVM_ADDRESS);
+      window.setTimeout(() => {
+        riskGateRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
+
+      void (async () => {
+        const result = await executeGoPlusScan(
+          {
+            networkId: ethToken.networkId,
+            address: SAMPLE_RISKY_EVM_ADDRESS,
+            contractAddress: ethToken.contractAddress,
+            allowDryRunFallback: true,
+          },
+          'autopilot'
+        );
+        if (result && activeRunIdRef.current === runId) {
+          onAutopilotStepSettled?.(runId, 4);
+        }
+      })();
+      return;
+    }
+
+    if (step === 5) {
+      setToAddress(cleanAddr);
+      window.setTimeout(() => {
+        riskGateRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
+
+      void (async () => {
+        const result = await executeGoPlusScan(
+          {
+            networkId: ethToken.networkId,
+            address: cleanAddr,
+            contractAddress: ethToken.contractAddress,
+            allowDryRunFallback: false,
+          },
+          'autopilot'
+        );
+        if (result && activeRunIdRef.current === runId) {
+          onAutopilotStepSettled?.(runId, 5);
+        }
+      })();
+      return;
+    }
+
+    if (step === 6) {
+      skipNextResetRef.current = true;
+      setToAddress(cleanAddr);
+      setSendNotification(false);
+      setConfirmAddresses(true);
+      setConfirmHardwareSign(true);
+      setConfirmNoAutoRetry(true);
+      setOverrideRiskWarning(false);
+
+      const generatedId = createUuid();
+      const deeplink = `tangem://intent?id=${generatedId}&source=transaction&type=send`;
+      const payload: SendTransactionRequestPayload = {
+        request: {
+          networkId: ethToken.networkId,
+          tokenId: ethToken.tokenId!,
+          fromAddress: ethFromAddr,
+          toAddress: cleanAddr,
+          amount: '0.01',
+          sendNotification: false,
+          comment: 'Autopilot Dry-Run Demo',
+        },
+      };
+
+      setPreparedResult({
+        kind: 'send',
+        mode: 'dry-run',
+        intentId: generatedId,
+        deeplink,
+        createdAtIso: new Date().toISOString(),
+        toolName: 'transactions__send_transaction',
+        payload,
+        summary: {
+          title: `Send 0.01 ${ethToken.symbol} on ${ethToken.networkId}`,
+          fromAddress: ethFromAddr,
+          toAddress: cleanAddr,
+          amountDisplay: `0.01 ${ethToken.symbol}`,
+          networkDisplay: ethToken.networkId,
+          sendNotification: false,
+        },
+      });
+
+      onLogTrace?.({
+        server: 'tangem',
+        toolName: 'transactions__send_transaction',
+        status: 'dry-run',
+        summary: `Prepared DRY-RUN intent ${generatedId.slice(0, 8)}… (0.01 ${
+          ethToken.symbol
+        } → ${truncateAddress(cleanAddr, 6, 4)}) + 1:1 tangem:// QR`,
+        source: 'autopilot',
+      });
+
+      window.setTimeout(() => {
+        qrResultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 90);
+
+      onAutopilotStepSettled?.(runId, 6);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autopilotCommand]);
 
   const handleRunRiskCheck = () => {
     void executeGoPlusScan({
@@ -748,6 +961,19 @@ export function SafeBuilderTab({
         sendNotification: Boolean(sendNotification),
       },
     });
+
+    onLogTrace?.({
+      server: 'tangem',
+      toolName: isSend ? 'transactions__send_transaction' : 'express__exchange_intent_create',
+      status: dryRunMock ? 'dry-run' : 'ok',
+      summary: `${dryRunMock ? 'DRY-RUN' : 'LIVE HANDOFF'} ${
+        isSend ? 'send' : `swap via ${providerId}`
+      } (${amountHuman.trim()} ${activeAmountToken?.symbol ?? ''}) · intent ${intentId.slice(
+        0,
+        8
+      )}…`,
+      source: 'manual',
+    });
   };
 
   return (
@@ -775,21 +1001,31 @@ export function SafeBuilderTab({
           </button>
         </div>
 
-        <label className={`dry-run-box ${dryRunMock ? 'dry-run-on' : 'dry-run-off'}`}>
+        <label
+          className={`dry-run-box ${dryRunMock ? 'dry-run-on' : 'dry-run-off'} ${
+            dryRunLocked ? 'dry-run-locked' : ''
+          }`}
+        >
           <input
             type="checkbox"
             checked={dryRunMock}
-            onChange={(e) => setDryRunMock(e.target.checked)}
+            disabled={dryRunLocked}
+            onChange={(e) => {
+              if (!dryRunLocked) setDryRunMock(e.target.checked);
+            }}
           />
           <span className="toggle-switch" />
           <div className="toggle-text">
             <strong>
               <FlaskConical size={14} /> Dry-Run Mock Mode: {dryRunMock ? 'ON' : 'OFF'}
+              {dryRunLocked && <span className="pill pill-blue">Autopilot Lock</span>}
             </strong>
             <small>
-              {dryRunMock
-                ? 'Portfolio demo mode — generates mock intentId, deeplink & QR locally'
-                : 'Live MCP handoff — exports validated payload & renders QR from pasted response'}
+              {dryRunLocked
+                ? 'Locked to Dry-Run Mock while Autopilot Demo is active (zero live writes)'
+                : dryRunMock
+                  ? 'Portfolio demo mode — generates mock intentId, deeplink & QR locally'
+                  : 'Live MCP handoff — exports validated payload & renders QR from pasted response'}
             </small>
           </div>
         </label>
@@ -1251,10 +1487,15 @@ export function SafeBuilderTab({
 
             {/* GoPlus Security Pre-Flight Risk Gate Panel */}
             <div
+              ref={riskGateRef}
               className={`risk-gate-panel ${
                 currentRiskResult
                   ? `risk-gate-${currentRiskResult.riskLevel}`
                   : 'risk-gate-idle'
+              } ${
+                autopilotCommand && (autopilotCommand.step === 4 || autopilotCommand.step === 5)
+                  ? 'autopilot-highlight'
+                  : ''
               }`}
             >
               <div className="risk-gate-header">
@@ -1545,7 +1786,12 @@ export function SafeBuilderTab({
           </section>
 
           {preparedResult && (
-            <QrCodeCard result={preparedResult} onReset={() => setPreparedResult(null)} />
+            <div
+              ref={qrResultRef}
+              className={autopilotCommand?.step === 6 ? 'autopilot-highlight-wrap' : ''}
+            >
+              <QrCodeCard result={preparedResult} onReset={() => setPreparedResult(null)} />
+            </div>
           )}
         </div>
       </div>

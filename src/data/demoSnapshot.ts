@@ -181,5 +181,28 @@ export const DEMO_PORTFOLIO_SNAPSHOT: WorkspaceSnapshot = {
       },
       betaNote: 'Step 1 live 0.1 ETH capture: fractional minor units ("272530.94").',
     },
+    {
+      id: 'demo-eth-btc-changelly-float',
+      providerId: 'changelly',
+      rateType: 'float',
+      fromAsset: { network: 'ethereum', contractAddress: '0', symbol: 'ETH', decimals: 18 },
+      toAsset: { network: 'bitcoin', contractAddress: '0', symbol: 'BTC', decimals: 8 },
+      requestedFromAmountMinor: '100000000000000000',
+      status: 'error',
+      errorMessage:
+        'Tool result does not match outputSchema: [expiredAt]: Invalid input: expected string, received null',
+      betaNote: 'Known Tangem MCP beta outputSchema bug on Changelly float; use fixed instead.',
+    },
+    {
+      id: 'demo-eth-btc-swapkit-float',
+      providerId: 'swapkit',
+      rateType: 'float',
+      fromAsset: { network: 'ethereum', contractAddress: '0', symbol: 'ETH', decimals: 18 },
+      toAsset: { network: 'bitcoin', contractAddress: '0', symbol: 'BTC', decimals: 8 },
+      requestedFromAmountMinor: '100000000000000000',
+      status: 'error',
+      errorMessage: 'Internal error. Do not retry.',
+      betaNote: 'Isolated per-provider Express error so the rest of the quote table stays usable.',
+    },
   ],
 };

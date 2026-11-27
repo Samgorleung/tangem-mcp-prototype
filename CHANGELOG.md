@@ -7,15 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-27
+
 ### Added
 
 - Pre-Flight Risk Gate on Tab 2 (**Safe Send / Swap Builder**) powered by GoPlus Security's free public REST API (`address_security` and `token_security` for ERC-20 contracts) with session-level in-memory caching and zero API key requirements.
 - Supported EVM network-to-chain-ID mapping (`ethereum`, `bsc`/`binance-smart-chain`, `polygon`/`polygon-pos`, `arbitrum`/`arbitrum-one`, `optimism`/`optimistic-ethereum`, `avalanche`, and `base`), returning an honest `unsupported_chain` caution status for non-EVM networks like Bitcoin instead of faking a green pass.
 - Clear GREEN (**Clear**), AMBER (**Caution / Unverified**), and RED (**Blocked**) risk badges, a 1-click **Load Sample Risky Address** demo helper in Dry-Run mode (using the public Ronin Bridge Exploiter address with offline fallback), and a compact session pre-flight audit log recording scan results and timestamps.
 - GoPlus API usage, non-EVM caution rules, and `goplus-mcp` wrapper caveats (inspecting raw `"1"` flags instead of summarized scores, and v1 contract vs. v2 EOA `approval_security` behavior) documented in `AGENTS.md`.
+- Upgraded keyless CoinGecko Simple Price utility (`src/utils/coingecko.ts`) with `include_24hr_change=true`, `include_last_updated_at=true`, safe null/stale parsing, and 60-second in-memory caching.
+- **Portfolio Health Dashboard** (`PortfolioHealthCard`) at the top of Tab 1 scoring overall wallet readiness (0–100) across 4 concise signal tiles: Custody & Data Hygiene, Diversification & Concentration, Swap Route Reliability, and 24h Market Weather (`Storm` / `Rain` / `Clear` / `Rally`, or honest `Off (Privacy Mode)` when CoinGecko is disabled).
+- **Autopilot Demo** (`AutopilotBar`) with a 6-step guided walkthrough (~3 seconds per step, Pause/Resume/Next/Replay/Stop controls, auto-pausing cleanly on manual user interaction) and a collapsible **MCP Tool Trace** drawer (`ToolTraceDrawer`) logging Tangem MCP, GoPlus Security, and CoinGecko calls with timestamps and status badges.
+- Added isolated Changelly `float` and SwapKit beta error rows to the Demo Multi-Asset quote table so Swap Route Reliability and Autopilot Step 3 showcase beta error handling out of the box.
+- Added project `README.md` with Quick Start instructions, Vercel deployment notes, and a **Live Beta Findings** table, plus a subtle non-custodial Tactical Scale footer across the app.
 
 ### Security
 
+- Locked the **Autopilot Demo** strictly to Dry-Run Mock Mode (documented in `AGENTS.md`) so guided walkthroughs can never trigger live Tangem write calls.
 - Verified `response.code === 1` on all GoPlus responses, handled `code === 4029` rate limits and API errors gracefully as AMBER caution, and blocked intent preparation whenever a RED malicious address or token contract flag is detected (hard block in Live MCP Handoff; explicit override warning required in Dry-Run mode).
 
 ## [0.1.0] - 2026-11-26
@@ -40,5 +48,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Redacted all personal wallet identifiers and BTC/ETH addresses from sample fixtures, replacing them with format-preserving placeholder values safe for public GitHub and Vercel deployment.
 - Enforced strict pre-flight safety guardrails: blocking sends for custom tokens without a `tokenId`, blocking balance/send/swap flows when `addresses` is empty (`[]`), displaying `rawAmount: null` as a provider error rather than zero, excluding Tangem Pay in UK workflows, and requiring explicit user confirmation before preparing any unsigned Tangem hardware-signing intent.
 
-[Unreleased]: https://github.com/Samgorleung/tangem-mcp-prototype/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Samgorleung/tangem-mcp-prototype/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Samgorleung/tangem-mcp-prototype/compare/v0.1.0...v0.3.0
 [0.1.0]: https://github.com/Samgorleung/tangem-mcp-prototype/releases/tag/v0.1.0

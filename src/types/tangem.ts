@@ -186,3 +186,23 @@ export interface BuilderPrefill {
   rateType?: ExpressRateType;
   amountHuman?: string;
 }
+
+export type ToolTraceStatus = 'ok' | 'blocked' | 'clear' | 'caution' | 'dry-run' | 'error';
+
+export interface ToolTraceEntry {
+  id: string;
+  timestampIso: string;
+  server: 'tangem' | 'goplus' | 'coingecko';
+  toolName: string;
+  status: ToolTraceStatus;
+  summary: string;
+  source: 'autopilot' | 'manual';
+}
+
+export type AutopilotStatus = 'idle' | 'playing' | 'paused' | 'completed';
+
+export interface AutopilotCommand {
+  runId: number;
+  step: 4 | 5 | 6;
+}
+
