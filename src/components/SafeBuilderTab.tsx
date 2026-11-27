@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
   CheckCircle2,
   FlaskConical,
+  History,
   Lock,
+  RefreshCw,
   Send,
+  ShieldAlert,
+  ShieldBan,
   ShieldCheck,
+  ShieldQuestion,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -28,6 +33,12 @@ import {
   minorToMajorString,
   truncateAddress,
 } from '../utils/units';
+import {
+  resolveGoPlusChainId,
+  runGoPlusSecurityCheck,
+  SAMPLE_RISKY_EVM_ADDRESS,
+  type GoPlusScanResult,
+} from '../utils/goplus';
 import { QrCodeCard } from './QrCodeCard';
 
 interface SafeBuilderTabProps {
@@ -119,6 +130,13 @@ export function SafeBuilderTab({
   const [liveIntentId, setLiveIntentId] = useState('');
   const [liveDeeplink, setLiveDeeplink] = useState('');
 
+  // GoPlus Pre-Flight Risk Gate state
+  const [riskLoading, setRiskLoading] = useState(false);
+  const [latestRiskScan, setLatestRiskScan] = useState<GoPlusScanResult | null>(null);
+  const [riskAuditLog, setRiskAuditLog] = useState<GoPlusScanResult[]>([]);
+  const [overrideRiskWarning, setOverrideRiskWarning] = useState(false);
+  const riskAbortRef = useRef<AbortController | null>(null);
+
   // Output result
   const [preparedResult, setPreparedResult] = useState<PreparedIntentResult | null>(null);
 
@@ -181,6 +199,7 @@ export function SafeBuilderTab({
     setConfirmAddresses(false);
     setConfirmHardwareSign(false);
     setConfirmNoAutoRetry(false);
+    setOverrideRiskWarning(false);
     setPreparedResult(null);
   }, [
     operationMode,
@@ -199,6 +218,12 @@ export function SafeBuilderTab({
     sendNotification,
     dryRunMock,
   ]);
+
+  useEffect(() => {
+    return () => {
+      riskAbortRef.current?.abort();
+    };
+  }, []);
 
   const selectedFromToken: WalletToken | undefined = useMemo(
     () => tokens.find((t) => getTokenKey(t.networkId, t.contractAddress) === fromTokenKey),
@@ -489,9 +514,119 @@ export function SafeBuilderTab({
     sendNotification,
   ]);
 
+  const scanTarget = useMemo(() => {
+    if (operationMode === 'send') {
+      return {
+        networkId: selectedFromToken?.networkId ?? '',
+        address: toAddress.trim(),
+        contractAddress: selectedFromToken?.contractAddress,
+      };
+    }
+    const targetNetwork = selectedToToken?.networkId ?? selectedFromToken?.networkId ?? '';
+    const contractAddress =
+      selectedToToken?.contractAddress ??
+      (selectedFromToken?.networkId === targetNetwork
+        ? selectedFromToken?.contractAddress
+        : undefined);
+    return {
+      networkId: targetNetwork,
+      address: payoutAddress.trim(),
+      contractAddress,
+    };
+  }, [operationMode, selectedFromToken, selectedToToken, toAddress, payoutAddress]);
+
+  const currentRiskResult = useMemo(() => {
+    if (!latestRiskScan || !scanTarget.networkId || !scanTarget.address) return null;
+    const sameNetwork = latestRiskScan.networkId === scanTarget.networkId;
+    const sameAddress = latestRiskScan.address.toLowerCase() === scanTarget.address.toLowerCase();
+    const sameContract =
+      (latestRiskScan.contractAddress ?? '').toLowerCase() ===
+      (scanTarget.contractAddress ?? '').toLowerCase();
+    return sameNetwork && sameAddress && sameContract ? latestRiskScan : null;
+  }, [latestRiskScan, scanTarget]);
+
+  const isRiskRed = currentRiskResult?.riskLevel === 'red';
+  const isRiskBlocked = Boolean(isRiskRed && !(dryRunMock && overrideRiskWarning));
+
+  const executeGoPlusScan = async (target: {
+    networkId: string;
+    address: string;
+    contractAddress?: string;
+    allowDryRunFallback: boolean;
+  }) => {
+    if (!target.networkId || !target.address) return;
+    riskAbortRef.current?.abort();
+    const controller = new AbortController();
+    riskAbortRef.current = controller;
+    setRiskLoading(true);
+    setOverrideRiskWarning(false);
+
+    try {
+      const result = await runGoPlusSecurityCheck({
+        networkId: target.networkId,
+        address: target.address,
+        contractAddress: target.contractAddress,
+        allowDryRunFallback: target.allowDryRunFallback,
+        signal: controller.signal,
+      });
+      setLatestRiskScan(result);
+      setRiskAuditLog((prev) => [result, ...prev].slice(0, 12));
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+    } finally {
+      if (riskAbortRef.current === controller) {
+        setRiskLoading(false);
+      }
+    }
+  };
+
+  const handleRunRiskCheck = () => {
+    void executeGoPlusScan({
+      ...scanTarget,
+      allowDryRunFallback: dryRunMock,
+    });
+  };
+
+  const handleLoadSampleRiskyAddress = () => {
+    const evmToken =
+      tokens.find(
+        (t) =>
+          t.networkId === 'ethereum' &&
+          !t.contractAddress &&
+          t.addresses.length > 0 &&
+          Boolean(t.tokenId)
+      ) ??
+      tokens.find(
+        (t) =>
+          Boolean(resolveGoPlusChainId(t.networkId)) &&
+          t.addresses.length > 0 &&
+          Boolean(t.tokenId)
+      );
+
+    setOperationMode('send');
+    if (evmToken) {
+      const tokenKey = getTokenKey(evmToken.networkId, evmToken.contractAddress);
+      setFromTokenKey(tokenKey);
+      setFromAddress(evmToken.addresses[0] ?? '');
+    }
+    setToAddress(SAMPLE_RISKY_EVM_ADDRESS);
+    if (!amountHuman.trim() || amountHuman.trim() === '0') {
+      setAmountHuman('0.01');
+    }
+
+    const targetNetworkId = evmToken?.networkId ?? 'ethereum';
+    const targetContract = evmToken?.contractAddress;
+    void executeGoPlusScan({
+      networkId: targetNetworkId,
+      address: SAMPLE_RISKY_EVM_ADDRESS,
+      contractAddress: targetContract,
+      allowDryRunFallback: true,
+    });
+  };
+
   const allValidationsPassed = validations.every((v) => v.passed);
   const allConfirmationsChecked = confirmAddresses && confirmHardwareSign && confirmNoAutoRetry;
-  const canPrepare = allValidationsPassed && allConfirmationsChecked;
+  const canPrepare = allValidationsPassed && allConfirmationsChecked && !isRiskBlocked;
 
   const isMaxBalanceWarning = useMemo(() => {
     if (
@@ -754,16 +889,27 @@ export function SafeBuilderTab({
                   <label htmlFor="to-address">
                     Recipient Address (<code>toAddress</code>)
                   </label>
-                  {dryRunMock && selectedFromToken && DEMO_RECIPIENT_BY_NETWORK[selectedFromToken.networkId] && (
-                    <button
-                      type="button"
-                      className="btn-link"
-                      onClick={() =>
-                        setToAddress(DEMO_RECIPIENT_BY_NETWORK[selectedFromToken.networkId])
-                      }
-                    >
-                      Fill sample {selectedFromToken.networkId} address
-                    </button>
+                  {dryRunMock && selectedFromToken && (
+                    <div className="inline-link-group">
+                      {DEMO_RECIPIENT_BY_NETWORK[selectedFromToken.networkId] && (
+                        <button
+                          type="button"
+                          className="btn-link"
+                          onClick={() =>
+                            setToAddress(DEMO_RECIPIENT_BY_NETWORK[selectedFromToken.networkId])
+                          }
+                        >
+                          Fill clean sample
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-link btn-link-danger"
+                        onClick={handleLoadSampleRiskyAddress}
+                      >
+                        Load sample risky
+                      </button>
+                    </div>
                   )}
                 </div>
                 <input
@@ -1092,15 +1238,224 @@ export function SafeBuilderTab({
           </div>
         </section>
 
-        {/* Right Column: Validation + Confirmation Checklist + Output */}
+        {/* Right Column: Risk Gate + Validation + Confirmation Checklist + Output */}
         <div className="builder-right-col">
           <section className="card">
             <div className="section-header-compact">
-              <h2>2. Pre-Flight Validation &amp; Confirmation</h2>
+              <h2>2. Pre-Flight Risk Gate &amp; Confirmation</h2>
               <p className="muted-sm">
-                All automated checks and explicit user confirmations must pass before preparing an
-                intent.
+                Screen the destination address{scanTarget.contractAddress ? ' and ERC-20 contract' : ''}{' '}
+                via GoPlus Security, then verify all automated checks and confirmations.
               </p>
+            </div>
+
+            {/* GoPlus Security Pre-Flight Risk Gate Panel */}
+            <div
+              className={`risk-gate-panel ${
+                currentRiskResult
+                  ? `risk-gate-${currentRiskResult.riskLevel}`
+                  : 'risk-gate-idle'
+              }`}
+            >
+              <div className="risk-gate-header">
+                <div className="risk-gate-title-group">
+                  <div className="risk-gate-heading">
+                    {currentRiskResult?.riskLevel === 'red' ? (
+                      <ShieldBan size={17} className="risk-icon-red" />
+                    ) : currentRiskResult?.riskLevel === 'green' ? (
+                      <ShieldCheck size={17} className="risk-icon-green" />
+                    ) : currentRiskResult?.riskLevel === 'amber' ? (
+                      <ShieldAlert size={17} className="risk-icon-amber" />
+                    ) : (
+                      <ShieldQuestion size={17} className="risk-icon-idle" />
+                    )}
+                    <strong>GoPlus Security Pre-Flight Risk Gate</strong>
+                  </div>
+                  <span className="muted-xs">
+                    Free public REST API · Session-cached ·{' '}
+                    {scanTarget.networkId
+                      ? resolveGoPlusChainId(scanTarget.networkId)
+                        ? `EVM chain_id=${resolveGoPlusChainId(scanTarget.networkId)}`
+                        : `${scanTarget.networkId} (Non-EVM)`
+                      : 'Select asset'}
+                  </span>
+                </div>
+
+                {currentRiskResult ? (
+                  <span
+                    className={`pill ${
+                      currentRiskResult.riskLevel === 'green'
+                        ? 'pill-emerald'
+                        : currentRiskResult.riskLevel === 'red'
+                          ? 'pill-red'
+                          : 'pill-amber'
+                    }`}
+                  >
+                    {currentRiskResult.riskLevel === 'green'
+                      ? 'GREEN · Clear'
+                      : currentRiskResult.riskLevel === 'red'
+                        ? 'RED · Blocked'
+                        : 'AMBER · Caution / Unverified'}
+                  </span>
+                ) : (
+                  <span className="pill pill-slate">Not Scanned</span>
+                )}
+              </div>
+
+              <div className="risk-gate-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary-soft btn-sm"
+                  disabled={
+                    riskLoading ||
+                    !scanTarget.networkId ||
+                    !scanTarget.address ||
+                    (operationMode === 'send' &&
+                      !isValidRecipientAddress(scanTarget.networkId, scanTarget.address))
+                  }
+                  onClick={handleRunRiskCheck}
+                >
+                  <RefreshCw size={14} className={riskLoading ? 'spin' : ''} />
+                  {riskLoading ? 'Scanning GoPlus…' : 'Run GoPlus Security Check'}
+                </button>
+
+                {dryRunMock && (
+                  <button
+                    type="button"
+                    className="btn btn-danger-soft btn-sm"
+                    disabled={riskLoading}
+                    onClick={handleLoadSampleRiskyAddress}
+                    title="Loads the public Ronin Bridge Exploiter address on Ethereum and runs GoPlus immediately to demo a RED block"
+                  >
+                    <ShieldAlert size={14} />
+                    Load Sample Risky Address
+                  </button>
+                )}
+              </div>
+
+              {currentRiskResult && (
+                <div className="risk-result-body">
+                  <div className="risk-summary-text">{currentRiskResult.summary}</div>
+                  <div className="risk-meta-row mono-xs">
+                    <span>Target: {truncateAddress(currentRiskResult.address, 10, 8)}</span>
+                    {currentRiskResult.contractAddress && (
+                      <span>
+                        ERC-20: {truncateAddress(currentRiskResult.contractAddress, 8, 6)}
+                      </span>
+                    )}
+                    <span>Status: {currentRiskResult.status}</span>
+                    {currentRiskResult.fromCache && (
+                      <span className="pill pill-slate">Session Cached</span>
+                    )}
+                    {currentRiskResult.isMockFallback && (
+                      <span className="pill pill-amber">Dry-Run Fallback</span>
+                    )}
+                  </div>
+
+                  {currentRiskResult.triggeredFlags.length > 0 && (
+                    <div className="risk-flag-chips">
+                      {currentRiskResult.triggeredFlags.map((flag) => (
+                        <span
+                          key={`${flag.scope}-${flag.key}`}
+                          className="pill pill-red mono-xs"
+                          title={`${flag.scope}: ${flag.key} = "1"`}
+                        >
+                          {flag.scope === 'token' ? 'Token: ' : ''}
+                          {flag.label} ({flag.key})
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {currentRiskResult.cautionNotes.length > 0 && (
+                    <ul className="risk-caution-list">
+                      {currentRiskResult.cautionNotes.map((note, idx) => (
+                        <li key={idx}>{note}</li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {isRiskRed && (
+                    <div className="risk-block-notice">
+                      {dryRunMock ? (
+                        <label className="checkbox-row risk-override-row">
+                          <input
+                            type="checkbox"
+                            checked={overrideRiskWarning}
+                            onChange={(e) => setOverrideRiskWarning(e.target.checked)}
+                          />
+                          <span>
+                            <strong>Override Warning (Dry-Run Demo Only):</strong> Acknowledge the
+                            RED GoPlus block to test dry-run intent output anyway. Live MCP Handoff
+                            always hard-blocks RED flags.
+                          </span>
+                        </label>
+                      ) : (
+                        <div className="risk-hard-block">
+                          <ShieldBan size={15} />
+                          <span>
+                            <strong>Hard Block Active:</strong> Live MCP Handoff cannot proceed
+                            while GoPlus reports RED malicious flags. Change the destination
+                            address or token contract.
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Compact Pre-Flight Audit Log */}
+              {riskAuditLog.length > 0 && (
+                <div className="audit-log-box">
+                  <div className="audit-log-header">
+                    <span className="audit-log-title">
+                      <History size={13} />
+                      Pre-Flight Audit Log ({riskAuditLog.length})
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => setRiskAuditLog([])}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <ul className="audit-log-list">
+                    {riskAuditLog.map((entry) => (
+                      <li key={entry.id} className="audit-log-row">
+                        <span className="mono-xs muted-xs">
+                          {entry.checkedAtIso.slice(11, 19)}Z
+                        </span>
+                        <span
+                          className={`pill ${
+                            entry.riskLevel === 'green'
+                              ? 'pill-emerald'
+                              : entry.riskLevel === 'red'
+                                ? 'pill-red'
+                                : 'pill-amber'
+                          }`}
+                        >
+                          {entry.riskLevel.toUpperCase()}
+                        </span>
+                        <span className="mono-xs audit-target">
+                          {entry.networkId}:{truncateAddress(entry.address, 6, 4)}
+                          {entry.contractAddress
+                            ? ` + ${truncateAddress(entry.contractAddress, 6, 4)}`
+                            : ''}
+                        </span>
+                        <span className="muted-xs audit-detail">
+                          {entry.triggeredFlags.length > 0
+                            ? entry.triggeredFlags.map((f) => f.key).join(', ')
+                            : entry.status}
+                          {entry.fromCache ? ' (cached)' : ''}
+                          {entry.isMockFallback ? ' (fallback)' : ''}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             <ul className="validation-list">
@@ -1166,16 +1521,25 @@ export function SafeBuilderTab({
 
               <button
                 type="button"
-                className="btn btn-primary btn-block"
+                className={`btn btn-block ${isRiskBlocked ? 'btn-danger-blocked' : 'btn-primary'}`}
                 disabled={!canPrepare}
                 onClick={handlePrepare}
               >
-                <Lock size={15} />
-                {dryRunMock
-                  ? `Generate Dry-Run ${operationMode === 'send' ? 'Send' : 'Swap'} Intent & QR`
-                  : `Prepare Validated Live MCP ${
-                      operationMode === 'send' ? 'Send' : 'Swap'
-                    } Payload & QR`}
+                {isRiskBlocked ? (
+                  <>
+                    <ShieldBan size={15} />
+                    Blocked by GoPlus Risk Gate (RED Flag)
+                  </>
+                ) : (
+                  <>
+                    <Lock size={15} />
+                    {dryRunMock
+                      ? `Generate Dry-Run ${operationMode === 'send' ? 'Send' : 'Swap'} Intent & QR`
+                      : `Prepare Validated Live MCP ${
+                          operationMode === 'send' ? 'Send' : 'Swap'
+                        } Payload & QR`}
+                  </>
+                )}
               </button>
             </div>
           </section>

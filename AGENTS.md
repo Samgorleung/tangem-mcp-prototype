@@ -37,3 +37,11 @@ Follow these constraints for all Tangem MCP tool usage and prototype code in thi
 8. **Keep `CHANGELOG.md` up to date**
    - For every notable change (features, schema updates, bug fixes, or security/redaction changes), add a plain-language bullet under `## [Unreleased]` in `CHANGELOG.md` following Keep a Changelog format (`Added`, `Changed`, `Fixed`, `Removed`, `Security`, ISO dates `YYYY-MM-DD`, no raw commit dumps).
    - Never include real `walletId` values, wallet addresses, or live `intentId` values in `CHANGELOG.md`.
+
+9. **GoPlus Security Pre-Flight Risk Gate (Free Public REST API)**
+   - Uses GoPlus public endpoints without an API key: `address_security/{address}?chain_id={chainId}` and (for ERC-20 tokens with `contractAddress`) `token_security/{chainId}?contract_addresses={contractAddress}`.
+   - Always check `response.code === 1` before trusting scan results. Handle JSON `code === 4029` (rate limit), HTTP 429, and network failures gracefully as **AMBER (Caution / Unverified)** and cache verified results in memory per session to avoid throttling.
+   - Supported EVM chain mappings only (`ethereum` → `1`, `bsc`/`binance-smart-chain` → `56`, `polygon`/`polygon-pos` → `137`, `arbitrum`/`arbitrum-one` → `42161`, `optimism`/`optimistic-ethereum` → `10`, `avalanche` → `43114`, `base` → `8453`). Non-EVM chains such as Bitcoin must return an honest `unsupported_chain` (AMBER) status — **never fake a green pass for BTC**.
+   - Any `RED` malicious flag blocks intent preparation (hard block in Live MCP Handoff; explicit override confirmation allowed only in Dry-Run Mock demos).
+   - Never trust `goplus-mcp`'s summarized `securityScore`/`riskCount` on `malicious_address`; always inspect raw flag values (`=== "1"`).
+   - Note that `goplus-mcp` `approval_security` hits the GoPlus v1 contract endpoint, not GoPlus v2 EOA `token_approval_security`.

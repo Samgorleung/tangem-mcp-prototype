@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Pre-Flight Risk Gate on Tab 2 (**Safe Send / Swap Builder**) powered by GoPlus Security's free public REST API (`address_security` and `token_security` for ERC-20 contracts) with session-level in-memory caching and zero API key requirements.
+- Supported EVM network-to-chain-ID mapping (`ethereum`, `bsc`/`binance-smart-chain`, `polygon`/`polygon-pos`, `arbitrum`/`arbitrum-one`, `optimism`/`optimistic-ethereum`, `avalanche`, and `base`), returning an honest `unsupported_chain` caution status for non-EVM networks like Bitcoin instead of faking a green pass.
+- Clear GREEN (**Clear**), AMBER (**Caution / Unverified**), and RED (**Blocked**) risk badges, a 1-click **Load Sample Risky Address** demo helper in Dry-Run mode (using the public Ronin Bridge Exploiter address with offline fallback), and a compact session pre-flight audit log recording scan results and timestamps.
+- GoPlus API usage, non-EVM caution rules, and `goplus-mcp` wrapper caveats (inspecting raw `"1"` flags instead of summarized scores, and v1 contract vs. v2 EOA `approval_security` behavior) documented in `AGENTS.md`.
+
+### Security
+
+- Verified `response.code === 1` on all GoPlus responses, handled `code === 4029` rate limits and API errors gracefully as AMBER caution, and blocked intent preparation whenever a RED malicious address or token contract flag is detected (hard block in Live MCP Handoff; explicit override warning required in Dry-Run mode).
+
 ## [0.1.0] - 2026-11-26
 
 ### Added
