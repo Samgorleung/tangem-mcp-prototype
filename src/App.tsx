@@ -499,7 +499,7 @@ export function App() {
           <span>
             Built by{' '}
             <a
-              href="https://github.com/Samgorleung/tangem-mcp-prototype"
+              href="https://www.tactical-scale.com"
               target="_blank"
               rel="noopener noreferrer"
               className="footer-link"
@@ -507,6 +507,17 @@ export function App() {
               Tactical Scale
             </a>
           </span>
+          <span className="footer-sep" aria-hidden="true">
+            ·
+          </span>
+          <a
+            href="https://github.com/Samgorleung/tangem-mcp-prototype"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-link"
+          >
+            GitHub
+          </a>
           <span className="footer-sep" aria-hidden="true">
             ·
           </span>

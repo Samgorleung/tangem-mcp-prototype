@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated `README.md` with the live Vercel demo URL (`https://tangem-mcp-prototype.vercel.app`) and linked **Tactical Scale** to `https://www.tactical-scale.com`.
+- Updated the app footer so **Tactical Scale** links to `https://www.tactical-scale.com` alongside a separate **GitHub** repository link.
+
 ## [0.3.0] - 2026-11-27
 
 ### Added

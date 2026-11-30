@@ -2,7 +2,7 @@
 
 A zero-cost, non-custodial React + TypeScript + Vite web prototype built around the exact live **Tangem MCP (Beta)** tool schemas and a client-side **GoPlus Security** Pre-Flight Risk Gate. Runs as a static SPA with zero backend servers and no API keys required.
 
-- **Live Demo (Vercel)**: _[Deploy link placeholder — add your live Vercel Hobby URL here]_
+- **Live Demo (Vercel)**: https://tangem-mcp-prototype.vercel.app
 - **Repository**: https://github.com/Samgorleung/tangem-mcp-prototype
 
 > **Non-custodial by design:** Private keys never leave your Tangem hardware card. Tangem MCP write tools never broadcast funds directly — they prepare an unsigned `intentId` and `tangem://` deeplink for you to review and sign on your Tangem card.
@@ -78,4 +78,4 @@ Real-world quirks observed during live testing against Tangem MCP (Beta) and `go
 
 ---
 
-Built by **Tactical Scale** · Non-custodial prototype. Private keys never leave your Tangem card.
+Built by [**Tactical Scale**](https://www.tactical-scale.com) · Non-custodial prototype. Private keys never leave your Tangem card.
